@@ -1,0 +1,73 @@
+PRAGMA foreign_keys = ON;
+CREATE TABLE IF NOT EXISTS users (
+ id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+ password_hash TEXT NOT NULL, salt TEXT NOT NULL, bio TEXT NOT NULL DEFAULT '',
+ avatar_key TEXT, is_private INTEGER NOT NULL DEFAULT 0,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS sessions (
+ token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ expires_at INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS posts (
+ id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ body TEXT NOT NULL DEFAULT '', visibility TEXT NOT NULL DEFAULT 'public',
+ allow_download INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS media (
+ id TEXT PRIMARY KEY, post_id TEXT REFERENCES posts(id) ON DELETE CASCADE,
+ object_key TEXT NOT NULL, media_type TEXT NOT NULL, mime_type TEXT NOT NULL,
+ original_name TEXT NOT NULL, size_bytes INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS follows (
+ follower_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ followed_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ status TEXT NOT NULL DEFAULT 'accepted', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(follower_id, followed_id)
+);
+CREATE TABLE IF NOT EXISTS reactions (
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ post_id TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+ reaction TEXT NOT NULL CHECK(reaction IN ('like','dislike')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(user_id, post_id)
+);
+CREATE TABLE IF NOT EXISTS comments (
+ id TEXT PRIMARY KEY, post_id TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ parent_id TEXT REFERENCES comments(id) ON DELETE CASCADE,
+ body TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS saves (
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ post_id TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(user_id, post_id)
+);
+CREATE TABLE IF NOT EXISTS notifications (
+ id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ actor_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+ kind TEXT NOT NULL, post_id TEXT, read_at TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS blocks (
+ blocker_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ blocked_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(blocker_id, blocked_id)
+);
+CREATE TABLE IF NOT EXISTS reports (
+ id TEXT PRIMARY KEY, reporter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ target_type TEXT NOT NULL, target_id TEXT NOT NULL, reason TEXT NOT NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_posts_created ON posts(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_posts_user ON posts(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_comments_post ON comments(post_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_follows_followed ON follows(followed_id,status);
+CREATE INDEX IF NOT EXISTS idx_media_post ON media(post_id);
+CREATE INDEX IF NOT EXISTS idx_reactions_post ON reactions(post_id);
